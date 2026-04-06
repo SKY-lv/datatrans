@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DataTransformer - 数据格式转换器</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:-apple-system,'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;}
+.app{display:flex;flex-direction:column;height:100vh;}
+.header{padding:14px 20px;background:#1e293b;border-bottom:1px solid #334155;display:flex;align-items:center;justify-content:space-between;}
+.header h1{font-size:1.2em;} .header h1 span{color:#22d3ee;}
+.main{flex:1;display:grid;grid-template-columns:1fr 200px 1fr;gap:0;overflow:hidden;}
+.panel{display:flex;flex-direction:column;background:#0f172a;}
+.panel-header{padding:12px 16px;background:#1e293b;border-bottom:1px solid #334155;font-size:13px;font-weight:600;}
+.panel-content{flex:1;display:flex;flex-direction:column;}
+.editor{flex:1;background:#0f172a;border:none;color:#e2e8f0;padding:16px;font-family:'Courier New',monospace;font-size:13px;resize:none;line-height:1.5;}
+.editor:focus{outline:none;}
+.panel-footer{padding:8px 16px;background:#1e293b;border-top:1px solid #334155;font-size:12px;color:#64748b;}
+.converter{background:#1e293b;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;border-left:1px solid #334155;border-right:1px solid #334155;}
+.format-badge{padding:8px 16px;background:#0f172a;border:1px solid #334155;border-radius:8px;font-size:13px;font-weight:600;margin:8px 0;}
+.format-badge.input{color:#22d3ee;} .format-badge.output{color:#a78bfa;}
+.arrow{font-size:2em;color:#64748b;margin:12px 0;}
+.convert-btn{padding:12px 24px;background:#22d3ee;color:#000;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;transition:all 0.2s;margin-top:16px;}
+.convert-btn:hover{background:#06b6d4;}
+.options{padding:12px;background:#0f172a;border-radius:8px;margin-top:16px;width:100%;}
+.option-row{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:12px;}
+.option-row input,.option-row select{flex:1;background:#1e293b;border:1px solid #334155;border-radius:4px;color:#e2e8f0;padding:4px 8px;font-size:12px;}
+.error-msg{background:#7f1d1d;color:#fecaca;padding:8px 16px;font-size:12px;}
+.success-msg{background:#14532d;color:#bbf7d0;padding:8px 16px;font-size:12px;}
+.tabs{display:flex;background:#1e293b;}
+.tab{padding:8px 16px;cursor:pointer;font-size:12px;color:#64748b;border-bottom:2px solid transparent;}
+.tab:hover{color:#e2e8f0;}
+.tab.active{color:#22d3ee;border-bottom-color:#22d3ee;}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <h1>Data<span>Transformer</span></h1>
+    <span style="font-size:12px;color:#64748b">CSV ↔ JSON ↔ XML ↔ YAML</span>
+  </div>
+  
+  <div class="main">
+    <div class="panel">
+      <div class="panel-header">输入数据</div>
+      <div class="tabs">
+        <div class="tab active" onclick="setInput('csv')">CSV</div>
+        <div class="tab" onclick="setInput('json')">JSON</div>
+        <div class="tab" onclick="setInput('xml')">XML</div>
+        <div class="tab" onclick="setInput('yaml')">YAML</div>
+      </div>
+      <div class="panel-content">
+        <textarea class="editor" id="input" placeholder="粘贴数据或拖拽文件...">name,age,city
+Alice,30,Beijing
+Bob,25,Shanghai
+Carol,35,Guangzhou</textarea>
+      </div>
+      <div class="panel-footer">行数: <span id="input-lines">4</span> | 字符: <span id="input-chars">62</span></div>
+    </div>
+    
+    <div class="converter">
+      <div class="format-badge input" id="input-format">CSV</div>
+      <div class="arrow">→</div>
+      <div class="format-badge output" id="output-format">JSON</div>
+      <button class="convert-btn" onclick="convert()">转换</button>
+      <div class="options">
+        <div class="option-row">
+          <label>输出格式:</label>
+          <select id="output-type" onchange="updateOutputFormat()">
+            <option value="json">JSON</option>
+            <option value="csv">CSV</option>
+            <option value="xml">XML</option>
+            <option value="yaml">YAML</option>
+            <option value="tsv">TSV</option>
+            <option value="md">Markdown Table</option>
+          </select>
+        </div>
+        <div class="option-row">
+          <label>缩进:</label>
+          <select id="indent">
+            <option value="2">2空格</option>
+            <option value="4">4空格</option>
+            <option value="tab">Tab</option>
+            <option value="0">压缩</option>
+          </select>
+        </div>
+        <div class="option-row">
+          <label><input type="checkbox" id="header-row" checked> 首行为表头</label>
+        </div>
+      </div>
+    </div>
+    
+    <div class="panel">
+      <div class="panel-header">输出结果</div>
+      <div class="panel-content">
+        <textarea class="editor" id="output" readonly placeholder="转换结果..."></textarea>
+      </div>
+      <div class="panel-footer">
+        <button onclick="copyOutput()" style="background:none;border:none;color:#22d3ee;cursor:pointer;font-size:12px">📋 复制</button>
+        <button onclick="downloadOutput()" style="background:none;border:none;color:#22d3ee;cursor:pointer;font-size:12px;margin-left:12px">💾 下载</button>
+        <span style="float:right">字符: <span id="output-chars">0</span></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let inputFormat = 'csv';
+const inputEl = document.getElementById('input');
+const outputEl = document.getElementById('output');
+
+inputEl.addEventListener('input', updateStats);
+
+function setInput(format) {
+  inputFormat = format;
+  document.querySelectorAll('.tabs .tab').forEach((t, i) => {
+    t.classList.toggle('active', ['csv', 'json', 'xml', 'yaml'][i] === format);
+  });
+  document.getElementById('input-format').textContent = format.toUpperCase();
+  updateOutputFormat();
+}
+
+function updateOutputFormat() {
+  const out = document.getElementById('output-type').value;
+  document.getElementById('output-format').textContent = out.toUpperCase();
+}
+
+function updateStats() {
+  const lines = inputEl.value.split('\n').length;
+  const chars = inputEl.value.length;
+  document.getElementById('input-lines').textContent = lines;
+  document.getElementById('input-chars').textContent = chars;
+}
+
+function convert() {
+  const input = inputEl.value.trim();
+  if (!input) return;
+  
+  const outputFormat = document.getElementById('output-type').value;
+  const indent = document.getElementById('indent').value;
+  const hasHeader = document.getElementById('header-row').checked;
+  
+  try {
+    // Parse input
+    let data;
+    if (inputFormat === 'csv') data = parseCSV(input, hasHeader);
+    else if (inputFormat === 'json') data = JSON.parse(input);
+    else if (inputFormat === 'xml') data = parseXML(input);
+    else if (inputFormat === 'yaml') data = parseYAML(input);
+    
+    // Convert to output
+    let result;
+    if (outputFormat === 'json') result = toJSON(data, indent);
+    else if (outputFormat === 'csv') result = toCSV(data);
+    else if (outputFormat === 'xml') result = toXML(data);
+    else if (outputFormat === 'yaml') result = toYAML(data);
+    else if (outputFormat === 'tsv') result = toTSV(data);
+    else if (outputFormat === 'md') result = toMarkdown(data);
+    
+    outputEl.value = result;
+    document.getElementById('output-chars').textContent = result.length;
+    
+  } catch (err) {
+    outputEl.value = `错误: ${err.message}`;
+  }
+}
+
+function parseCSV(text, hasHeader) {
+  const lines = text.split('\n').filter(l => l.trim());
+  if (lines.length === 0) return [];
+  
+  const delimiter = text.includes('\t') ? '\t' : ',';
+  const rows = lines.map(l => l.split(delimiter).map(v => v.trim().replace(/^"|"$/g, '')));
+  
+  if (!hasHeader) return rows;
+  
+  const headers = rows[0];
+  return rows.slice(1).map(row => {
+    const obj = {};
+    headers.forEach((h, i) => {
+      let val = row[i] || '';
+      obj[h] = isNaN(val) || val === '' ? val : parseFloat(val);
+    });
+    return obj;
+  });
+}
+
+function parseXML(text) {
+  // Simple XML parser
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(text, 'text/xml');
+  const error = doc.querySelector('parsererror');
+  if (error) throw new Error('XML解析错误');
+  
+  function nodeToObj(node) {
+    const obj = {};
+    if (node.attributes) {
+      for (const attr of node.attributes) {
+        obj[`@${attr.name}`] = attr.value;
+      }
+    }
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) {
+        const text = child.textContent.trim();
+        if (text) obj['#text'] = text;
+      } else if (child.nodeType === 1) {
+        const name = child.nodeName;
+        const value = nodeToObj(child);
+        if (obj[name]) {
+          if (!Array.isArray(obj[name])) obj[name] = [obj[name]];
+          obj[name].push(value);
+        } else {
+          obj[name] = value;
+        }
+      }
+    }
+    return Object.keys(obj).length === 0 ? null : obj;
+  }
+  
+  return nodeToObj(doc.documentElement);
+}
+
+function parseYAML(text) {
+  // Simple YAML parser
+  const lines = text.split('\n');
+  const result = {};
+  let current = result;
+  const stack = [result];
+  
+  for (const line of lines) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    
+    const indent = line.search(/\S/);
+    const match = line.match(/^(\s*)([^:]+):\s*(.*)$/);
+    if (match) {
+      const key = match[2].trim();
+      const value = match[3].trim();
+      if (value) {
+        current[key] = value.startsWith('"') ? value.slice(1, -1) : 
+                       isNaN(value) ? value : parseFloat(value);
+      } else {
+        current[key] = {};
+        current = current[key];
+      }
+    }
+  }
+  return result;
+}
+
+function toJSON(data, indent) {
+  const space = indent === '0' ? 0 : indent === 'tab' ? '\t' : parseInt(indent);
+  return JSON.stringify(data, null, space);
+}
+
+function toCSV(data) {
+  if (!Array.isArray(data) || data.length === 0) return '';
+  const headers = Object.keys(data[0]);
+  const rows = [headers.join(',')];
+  data.forEach(obj => {
+    rows.push(headers.map(h => {
+      const val = obj[h];
+      return typeof val === 'string' && (val.includes(',') || val.includes('"')) ? 
+             `"${val.replace(/"/g, '""')}"` : val;
+    }).join(','));
+  });
+  return rows.join('\n');
+}
+
+function toXML(data, root = 'root', indent = 0) {
+  const space = '  '.repeat(indent);
+  
+  function objToXML(obj, name) {
+    if (obj === null || obj === undefined) return `${space}<${name}/>`;
+    if (typeof obj !== 'object') return `${space}<${name}>${obj}</${name}>`;
+    if (Array.isArray(obj)) {
+      return obj.map(item => objToXML(item, name)).join('\n');
+    }
+    
+    const children = Object.entries(obj)
+      .filter(([k]) => !k.startsWith('@'))
+      .map(([k, v]) => objToXML(v, k))
+      .join('\n');
+    
+    const attrs = Object.entries(obj)
+      .filter(([k]) => k.startsWith('@'))
+      .map(([k, v]) => ` ${k.slice(1)}="${v}"`)
+      .join('');
+    
+    return children ? 
+      `${space}<${name}${attrs}>\n${children}\n${space}</${name}>` :
+      `${space}<${name}${attrs}/>`;
+  }
+  
+  return objToXML(data, root);
+}
+
+function toYAML(data, indent = 0) {
+  const space = '  '.repeat(indent);
+  
+  if (data === null) return 'null';
+  if (typeof data !== 'object') return String(data);
+  if (Array.isArray(data)) {
+    return data.map(item => `${space}- ${toYAML(item, indent + 1)}`).join('\n');
+  }
+  
+  return Object.entries(data)
+    .map(([k, v]) => {
+      if (typeof v === 'object' && v !== null) {
+        return `${space}${k}:\n${toYAML(v, indent + 1)}`;
+      }
+      return `${space}${k}: ${v}`;
+    })
+    .join('\n');
+}
+
+function toTSV(data) {
+  if (!Array.isArray(data) || data.length === 0) return '';
+  const headers = Object.keys(data[0]);
+  const rows = [headers.join('\t')];
+  data.forEach(obj => rows.push(headers.map(h => obj[h]).join('\t')));
+  return rows.join('\n');
+}
+
+function toMarkdown(data) {
+  if (!Array.isArray(data) || data.length === 0) return '';
+  const headers = Object.keys(data[0]);
+  const lines = [
+    '| ' + headers.join(' | ') + ' |',
+    '| ' + headers.map(() => '---').join(' | ') + ' |'
+  ];
+  data.forEach(obj => {
+    lines.push('| ' + headers.map(h => obj[h]).join(' | ') + ' |');
+  });
+  return lines.join('\n');
+}
+
+function copyOutput() {
+  navigator.clipboard.writeText(outputEl.value);
+}
+
+function downloadOutput() {
+  const format = document.getElementById('output-type').value;
+  const ext = format === 'md' ? 'md' : format;
+  const blob = new Blob([outputEl.value], {type: 'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `converted.${ext}`;
+  a.click();
+}
+
+updateStats();
+</script>
+</body>
+</html>
